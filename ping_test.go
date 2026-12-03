@@ -26,7 +26,8 @@ func TestPing_InvalidSignature(t *testing.T) {
 		a_ping_is_sent()
 
 	then.
-		the_status_code_should_be(http.StatusUnauthorized)
+		the_status_code_should_be(http.StatusUnauthorized).and().
+		nothing_should_be_logged_at_error_level()
 }
 
 func TestPing_MissingSignature(t *testing.T) {
@@ -39,7 +40,8 @@ func TestPing_MissingSignature(t *testing.T) {
 		a_ping_is_sent()
 
 	then.
-		the_status_code_should_be(http.StatusUnauthorized)
+		the_status_code_should_be(http.StatusUnauthorized).and().
+		nothing_should_be_logged_at_error_level()
 }
 
 func TestPing_InvalidMethod(t *testing.T) {

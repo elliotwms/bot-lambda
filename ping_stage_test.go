@@ -5,8 +5,10 @@ import (
 	"crypto/ed25519"
 	"encoding/hex"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -26,6 +28,7 @@ type PingStage struct {
 	privateKey  ed25519.PrivateKey
 	omitHeaders bool
 	httpMethod  string
+	logs        *logRecorder
 }
 
 func NewPingStage(t *testing.T) (*PingStage, *PingStage, *PingStage) {
@@ -34,13 +37,16 @@ func NewPingStage(t *testing.T) (*PingStage, *PingStage, *PingStage) {
 		panic(err)
 	}
 
+	logs := &logRecorder{}
+
 	s := &PingStage{
 		t:          t,
 		assert:     assert.New(t),
 		require:    require.New(t),
-		handler:    New(publicKey, WithLogger(slogt.New(t))).HandleRequest,
+		handler:    New(publicKey, WithLogger(slog.New(&recordingHandler{Handler: slogt.New(t).Handler(), logs: logs}))).HandleRequest,
 		privateKey: privateKey,
 		httpMethod: http.MethodPost,
+		logs:       logs,
 	}
 
 	return s, s, s
@@ -112,4 +118,47 @@ func (s *PingStage) request_will_omit_signature_headers() {
 
 func (s *PingStage) request_will_have_method(method string) {
 	s.httpMethod = method
+}
+
+func (s *PingStage) nothing_should_be_logged_at_error_level() *PingStage {
+	for _, r := range s.logs.all() {
+		s.assert.Less(r.Level, slog.LevelError, "unexpected error log: %s", r.Message)
+	}
+
+	return s
+}
+
+// logRecorder keeps every record logged through a recordingHandler, so stages can assert on log levels.
+type logRecorder struct {
+	mu      sync.Mutex
+	records []slog.Record
+}
+
+func (l *logRecorder) all() []slog.Record {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	return append([]slog.Record(nil), l.records...)
+}
+
+// recordingHandler passes records on to Handler and also keeps them in logs.
+type recordingHandler struct {
+	slog.Handler
+	logs *logRecorder
+}
+
+func (h *recordingHandler) Handle(ctx context.Context, r slog.Record) error {
+	h.logs.mu.Lock()
+	h.logs.records = append(h.logs.records, r.Clone())
+	h.logs.mu.Unlock()
+
+	return h.Handler.Handle(ctx, r)
+}
+
+func (h *recordingHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return &recordingHandler{Handler: h.Handler.WithAttrs(attrs), logs: h.logs}
+}
+
+func (h *recordingHandler) WithGroup(name string) slog.Handler {
+	return &recordingHandler{Handler: h.Handler.WithGroup(name), logs: h.logs}
 }
