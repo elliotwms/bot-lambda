@@ -177,7 +177,7 @@ func (e *Endpoint) handle(ctx context.Context, headers map[string]string, body [
 	defer func() { tracing.End(span, err) }()
 
 	if err = e.verify(ctx, headers, body); err != nil {
-		e.log.Error("Failed to verify signature", "error", err)
+		e.log.Warn("Failed to verify signature", "error", err)
 		return "", http.StatusUnauthorized, nil
 	}
 
