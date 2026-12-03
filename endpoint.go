@@ -124,7 +124,7 @@ func (e *Endpoint) HandleEvent(ctx context.Context, event *events.APIGatewayProx
 
 	if event.RequestContext.HTTPMethod != http.MethodPost {
 		// Receiving anything other than a POST requests points to a configuration issue and should be investigated
-		e.log.Error("Unexpected http method", slog.String("method", event.RequestContext.HTTPMethod))
+		e.log.Warn("Unexpected http method", slog.String("method", event.RequestContext.HTTPMethod))
 		return &events.APIGatewayProxyResponse{StatusCode: http.StatusMethodNotAllowed}, nil
 	}
 
@@ -151,7 +151,7 @@ func (e *Endpoint) HandleRequest(ctx context.Context, event *events.LambdaFuncti
 
 	if event.RequestContext.HTTP.Method != http.MethodPost {
 		// Receiving anything other than a POST requests points to a configuration issue and should be investigated
-		e.log.Error("Unexpected http method", slog.String("method", event.RequestContext.HTTP.Method))
+		e.log.Warn("Unexpected http method", slog.String("method", event.RequestContext.HTTP.Method))
 		return &events.LambdaFunctionURLResponse{StatusCode: http.StatusMethodNotAllowed}, nil
 	}
 
@@ -177,7 +177,7 @@ func (e *Endpoint) handle(ctx context.Context, headers map[string]string, body [
 	defer func() { tracing.End(span, err) }()
 
 	if err = e.verify(ctx, headers, body); err != nil {
-		e.log.Error("Failed to verify signature", "error", err)
+		e.log.Warn("Failed to verify signature", "error", err)
 		return "", http.StatusUnauthorized, nil
 	}
 

@@ -10,7 +10,6 @@ import (
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/bwmarrin/discordgo"
 	"github.com/elliotwms/bot/interactions/router"
-	"github.com/elliotwms/fakediscord/pkg/fakediscord"
 	"github.com/neilotoole/slogt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -98,7 +97,7 @@ func TestEndpoint_ApplicationCommandWithDeferredResponse(t *testing.T) {
 		assert.Equal(t, "/api/v9/interactions/interaction_id/interaction_token/callback", r.URL.String())
 	}))
 	t.Cleanup(server.Close)
-	fakediscord.Configure(server.URL + "/")
+	useDiscordAPI(t, server.URL+"/")
 
 	// when the endpoint receives the interaction
 	res, err := e.HandleRequest(context.Background(), &events.LambdaFunctionURLRequest{
@@ -115,4 +114,12 @@ func TestEndpoint_ApplicationCommandWithDeferredResponse(t *testing.T) {
 
 	// then the handler should have been called n times
 	assert.Equal(t, 1, calls)
+}
+
+// useDiscordAPI points discordgo's package-level API endpoint at baseURL for the rest of the test. The endpoint builds
+// the session for each interaction itself, so tests can't configure its client.
+func useDiscordAPI(t *testing.T, baseURL string) {
+	original := discordgo.EndpointAPI
+	discordgo.EndpointAPI = baseURL + "api/v" + discordgo.APIVersion + "/"
+	t.Cleanup(func() { discordgo.EndpointAPI = original })
 }

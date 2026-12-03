@@ -42,8 +42,9 @@ func TestCommands(t *testing.T) {
 	assert.Equal(t, &permissions, commands[1].DefaultMemberPermissions)
 }
 
-// fakeApplicationServer serves the endpoints used to register commands, recording the commands which were registered
-func fakeApplicationServer(t *testing.T) *[]*discordgo.ApplicationCommand {
+// fakeApplicationServer serves the endpoints used to register commands, recording the commands which were registered.
+// It returns a session pointed at the server.
+func fakeApplicationServer(t *testing.T) (*discordgo.Session, *[]*discordgo.ApplicationCommand) {
 	var registered []*discordgo.ApplicationCommand
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -60,15 +61,17 @@ func fakeApplicationServer(t *testing.T) *[]*discordgo.ApplicationCommand {
 		}
 	}))
 	t.Cleanup(server.Close)
-	fakediscord.Configure(server.URL + "/")
 
-	return &registered
+	s := testSession(t)
+	require.NoError(t, fakediscord.ConfigureSession(s, server.URL+"/"))
+
+	return s, &registered
 }
 
 func TestCurrentApplication(t *testing.T) {
-	fakeApplicationServer(t)
+	s, _ := fakeApplicationServer(t)
 
-	app, err := CurrentApplication(context.Background(), testSession(t))
+	app, err := CurrentApplication(context.Background(), s)
 
 	require.NoError(t, err)
 	assert.Equal(t, "app_id", app.ID)
@@ -76,19 +79,19 @@ func TestCurrentApplication(t *testing.T) {
 }
 
 func TestRegisterCommands(t *testing.T) {
-	registered := fakeApplicationServer(t)
+	s, registered := fakeApplicationServer(t)
 	commands := []*discordgo.ApplicationCommand{{Name: "Foo", Type: discordgo.MessageApplicationCommand}}
 
-	err := RegisterCommands(context.Background(), testSession(t), commands)
+	err := RegisterCommands(context.Background(), s, commands)
 
 	require.NoError(t, err)
 	assert.Equal(t, commands, *registered)
 }
 
 func TestRegisterCommands_NoCommands(t *testing.T) {
-	registered := fakeApplicationServer(t)
+	s, registered := fakeApplicationServer(t)
 
-	err := RegisterCommands(context.Background(), testSession(t), nil)
+	err := RegisterCommands(context.Background(), s, nil)
 
 	require.NoError(t, err)
 	assert.NotNil(t, *registered)
@@ -96,9 +99,9 @@ func TestRegisterCommands_NoCommands(t *testing.T) {
 }
 
 func TestHandleInvocation_RegisterCommandsTask(t *testing.T) {
-	registered := fakeApplicationServer(t)
+	s, registered := fakeApplicationServer(t)
 	e := New(nil, WithLogger(slogt.New(t))).
-		WithSession(testSession(t)).
+		WithSession(s).
 		WithMessageApplicationCommand("Foo", noopHandler)
 
 	res, err := e.HandleInvocation(context.Background(), json.RawMessage(`{"task":"register_commands"}`))
