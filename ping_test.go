@@ -54,5 +54,6 @@ func TestPing_InvalidMethod(t *testing.T) {
 		a_ping_is_sent()
 
 	then.
-		the_status_code_should_be(http.StatusMethodNotAllowed)
+		the_status_code_should_be(http.StatusMethodNotAllowed).and().
+		nothing_should_be_logged_at_error_level()
 }
