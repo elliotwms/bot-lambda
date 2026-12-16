@@ -50,6 +50,49 @@ func TestSessionFromParamStore_HttpError(t *testing.T) {
 		an_error_should_be_returned("failed to get parameter - http request error")
 }
 
+func TestSessionFromParamStore_RetriesWhileNotReady(t *testing.T) {
+	given, when, then := NewSessionStage(t)
+
+	given.
+		the_param_store_is_not_ready_for_n_requests_then_has_parameter_x_with_value_y(2, "foo", "bar")
+
+	when.
+		a_new_session_from_param_store_is_requested_with_param_named("foo")
+
+	then.
+		no_error_should_be_returned().and().
+		the_param_store_received_n_requests(3).and().
+		the_session_has_token("Bot bar")
+}
+
+func TestSessionFromParamStore_GivesUpWhenNeverReady(t *testing.T) {
+	given, when, then := NewSessionStage(t)
+
+	given.
+		the_param_store_returns_bad_request("not ready to serve traffic, please wait")
+
+	when.
+		a_new_session_from_param_store_is_requested_with_param_named("foo")
+
+	then.
+		the_param_store_received_n_requests(int32(notReadyAttempts)).and().
+		an_error_should_be_returned("not ready to serve traffic")
+}
+
+func TestSessionFromParamStore_DoesNotRetryOtherBadRequests(t *testing.T) {
+	given, when, then := NewSessionStage(t)
+
+	given.
+		the_param_store_returns_bad_request("parameter not found")
+
+	when.
+		a_new_session_from_param_store_is_requested_with_param_named("foo")
+
+	then.
+		the_param_store_received_n_requests(1).and().
+		an_error_should_be_returned("parameter not found")
+}
+
 func TestSessionFromParamStore_EmptyParamValue(t *testing.T) {
 	given, when, then := NewSessionStage(t)
 

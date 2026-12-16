@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/bwmarrin/discordgo"
 	"github.com/elliotwms/bot-lambda/internal/tracing"
@@ -25,7 +27,7 @@ func ParamStore(paramName string) Provider {
 		parameters := secretlamb.MustNewParameters()
 		parameters.HTTPClient = tracing.Client(parameters.HTTPClient)
 
-		p, err := parameters.GetWithContext(ctx, paramName, secretlamb.ParameterWithDecryption())
+		p, err := getParameter(ctx, parameters, paramName)
 		if err != nil {
 			return nil, err
 		}
@@ -38,6 +40,34 @@ func ParamStore(paramName string) Provider {
 		s.Client = tracing.Client(s.Client)
 
 		return s, nil
+	}
+}
+
+// notReadyAttempts and notReadyDelay bound how long getParameter waits for the extension: delays of 50, 100, 200 and
+// 400ms, 750ms in all.
+var (
+	notReadyAttempts = 5
+	notReadyDelay    = 50 * time.Millisecond
+)
+
+// getParameter fetches the parameter, retrying while the extension is still starting. On a cold start Lambda can send
+// the first invocation before the Parameters and Secrets extension serves requests, and the extension answers those
+// with a 400 whose body is "not ready to serve traffic, please wait". secretlamb returns that as a plain error, so it
+// can only be recognised by its text. Every other error, including other 400s, is returned at once.
+func getParameter(ctx context.Context, parameters *secretlamb.Parameters, name string) (*secretlamb.ParameterOutput, error) {
+	delay := notReadyDelay
+	for attempt := 1; ; attempt++ {
+		p, err := parameters.GetWithContext(ctx, name, secretlamb.ParameterWithDecryption())
+		if err == nil || attempt == notReadyAttempts || !strings.Contains(err.Error(), "not ready to serve traffic") {
+			return p, err
+		}
+
+		select {
+		case <-ctx.Done():
+			return nil, errors.Join(err, ctx.Err())
+		case <-time.After(delay):
+		}
+		delay *= 2
 	}
 }
 

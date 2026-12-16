@@ -9,7 +9,7 @@ A small Go library for running Discord interaction bots on AWS Lambda. [Pinbot](
   - An empty public key **skips verification**. That's only meant for tests, and callers must reject it in production (Pinbot does in `main.go`).
   - With `WithDeferredResponseEnabled`, the deferred, ephemeral response goes out before the session provider runs, so a slow token fetch can't miss Discord's 3-second deadline.
 - `sessionprovider/`: where the handler's `*discordgo.Session` comes from.
-  - `ParamStore` reads the bot token through the Parameters and Secrets Lambda Extension.
+  - `ParamStore` reads the bot token through the Parameters and Secrets Lambda Extension. On a cold start the extension can answer "not ready to serve traffic" with a 400, so `getParameter` retries that one error for up to 750ms.
   - `Cached` keeps only successful sessions, so errors are retried.
   - `Static` returns a fixed session.
 - Routing and handler types come from [elliotwms/bot](https://github.com/elliotwms/bot) (`interactions/router`).
